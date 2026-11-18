@@ -278,7 +278,8 @@ barad-dur analyze . --skip-blame   # skip blame phase (faster; blame-dependent m
 # Filtering — exclude files from all analysis phases
 barad-dur analyze . --exclude '*.resx' --exclude 'i18n/**'   # glob patterns
 barad-dur analyze . --exclude-ext jar --exclude-ext min.js    # by extension (case-insensitive, no dot needed)
-barad-dur analyze . --no-default-excludes                     # disable built-in translation/resource exclusions
+barad-dur analyze . --exclude-ext rust --exclude-ext jsts     # by language name (case-insensitive aliases)
+barad-dur analyze . --no-default-excludes                     # disable all built-in exclusions
 ```
 
 ### gate

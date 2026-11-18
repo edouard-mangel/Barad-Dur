@@ -9,6 +9,12 @@ All notable changes to this project will be documented here.
   `export-types` feature produces committed TypeScript declarations, a
   producer-owned fixture, and non-mutating drift checks. Ordinary Cargo builds
   and dashboard-only builds do not run generation.
+- **`--exclude-ext` accepts language names**, case-insensitive: `rust`,
+  `python`, `javascript`, `typescript`, `jsts`, `go`, `java`, `kotlin`,
+  `csharp`, `php`, `ruby`, `c`, `cpp` and aliases (`--help` lists all 17).
+  `c`, `cpp` and `c++` were raw extensions and now name languages: `c`
+  adds `.h`; `cpp`/`c++` cover `.cpp .cc .cxx .hpp .hh .hxx .h` (so not
+  `*.c++`). `.c`, `.cpp` and `.c++` keep the exact-extension meaning.
 
 ### Changed
 - **The React dashboard now accepts the current report shape only.** Uploads

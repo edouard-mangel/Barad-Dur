@@ -6,6 +6,7 @@ mod exclude;
 pub mod gitcli;
 mod ignore_file;
 mod import_resolver;
+mod language_aliases;
 mod libgit;
 mod progress;
 mod snapshot_builder;
@@ -26,6 +27,7 @@ pub use exclude::{is_excluded_by_cli, is_excluded_by_defaults};
 pub use ignore_file::exclude_fingerprint;
 pub(crate) use ignore_file::BaradDurIgnore;
 pub(crate) use import_resolver::{resolver_is_unreliable, resolves_imports};
+pub use language_aliases::expand_language_aliases;
 pub use progress::{NoProgress, Progress};
 pub use types::CommitCollection;
 

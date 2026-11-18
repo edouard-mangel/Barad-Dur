@@ -1,0 +1,9 @@
+# Hand-written files already over the 20000-byte pre-commit limit on main
+# (36eead6). A debt list, not an exemption class: delete a line once its
+# file is split.
+/README.md size-limit=grandfathered
+src/cache/entity_history.rs size-limit=grandfathered
+src/metrics/complexity/pressman.rs size-limit=grandfathered
+src/metrics/coupling/mod.rs size-limit=grandfathered
+src/metrics/hygiene.rs size-limit=grandfathered
+src/scorer/types.rs size-limit=grandfathered
