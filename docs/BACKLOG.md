@@ -64,7 +64,11 @@ Add a graphical representation of file coupling in the HTML report to surface cl
 
 ### ~~Exclude Files by Language / File Type~~ ✓ Done (v0.17.0)
 
-`--exclude-ext <EXT>` CLI flag and `[exclude] extensions = [...]` TOML key added in v0.17.0. Supports bare extensions (`jar`), compound extensions (`min.js`), case-insensitive, leading dots normalised. Language-name aliases (e.g. `rust`, `python`) not yet supported — would map to a set of extensions.
+`--exclude-ext <EXT>` supports bare extensions (`jar`), compound extensions
+(`min.js`), and case-insensitive language-name aliases (`rust`, `python`,
+`javascript`, `typescript`, `jsts`, `js-ts`, `go`, `golang`, `java`, `kotlin`,
+`csharp`, `c#`, `php`, `ruby`, `c`, `cpp`, and `c++`). Leading dots are
+normalised, and unknown values continue to work as raw extensions.
 
 ### Reconsider Afferent/Efferent Coupling
 

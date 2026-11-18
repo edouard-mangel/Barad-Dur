@@ -147,10 +147,15 @@ pub struct AnalyzeArgs {
     #[arg(long, help_heading = "Filtering", action = clap::ArgAction::Append)]
     pub exclude: Vec<String>,
 
-    /// Exclude files by extension from analysis
+    /// Exclude files by extension or language name from analysis
     ///
-    /// Accepts bare extensions (no dot needed) or compound extensions.
-    /// Can be repeated: --exclude-ext jar --exclude-ext min.js
+    /// Accepts bare extensions (no dot needed), compound extensions,
+    /// or language names (case-insensitive): rust, python, javascript,
+    /// typescript, jsts, js-ts, go, golang, java, kotlin, csharp, c#,
+    /// php, ruby, c, cpp, c++.
+    /// C and C++ share `.h` headers, so both exclude them; jsts and js-ts
+    /// exclude both JavaScript and TypeScript.
+    /// Can be repeated: --exclude-ext jar --exclude-ext min.js --exclude-ext rust
     #[arg(long, help_heading = "Filtering", action = clap::ArgAction::Append)]
     pub exclude_ext: Vec<String>,
 
