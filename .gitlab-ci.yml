@@ -1,5 +1,24 @@
 workflow:
   rules:
+    # The self-hosted runner takes protected refs only, and a job no runner can
+    # take stays pending until GitLab drops it an hour later. So a merge
+    # request, trigger or schedule pipeline that GitLab does not count as
+    # protected sends its heavy jobs to the shared runners. A merge request
+    # from one of the owner's protected branch prefixes counts as protected
+    # only when its target branch is protected too and the pipeline is started
+    # by someone allowed to update that target branch.
+    # This rule only routes; it is not the runner's boundary. That rests on
+    # protected refs plus nobody but the owner holding Developer or above:
+    # a Developer could retarget a merge request and then retry `build` in its
+    # older protected pipeline (only `build` adopts a new merge result; the
+    # jobs using its artifact follow once it is retried), which would run the
+    # new merge result on the self-hosted runner.
+    # Rule 1 must cover every pipeline source the rules below admit on a ref
+    # that can be unprotected; the main and release-tag rules need none
+    # because main and v* tags are protected.
+    - if: ($CI_MERGE_REQUEST_IID || $CI_PIPELINE_SOURCE == "trigger" || $CI_PIPELINE_SOURCE == "schedule") && $CI_COMMIT_REF_PROTECTED != "true"
+      variables:
+        HEAVY_RUNNER_TAG: shared
     - if: $CI_MERGE_REQUEST_IID
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
@@ -27,6 +46,14 @@ variables:
   # shards start timing out, lower it to finish a pass sooner; see the sizing
   # note on `mutation-nightly` for the measurements behind 24.
   NIGHTLY_SLICES: "24"
+  # Heavy jobs (build, test, coverage, semver-check, both mutation sweeps,
+  # field-test) run on the maintainer's self-hosted runner, tagged `local`, in
+  # protected pipelines; the first workflow rule sends those of unprotected
+  # merge request, trigger and schedule pipelines to the shared runners. While
+  # that runner is down, a project CI/CD variable HEAVY_RUNNER_TAG=shared sends
+  # new pipelines' heavy jobs to the shared runners too;
+  # heavy_runner_routing_ci_contract pins the list.
+  HEAVY_RUNNER_TAG: local
 
 # Froggit's shared runners intermittently fail with Docker bridge networking
 # errors ("bridge port not forwarding") — retry infrastructure-level failures
@@ -175,6 +202,7 @@ build-presentation:
 # then the release build reuses the already-compiled dependency artifacts.
 build:
   stage: build
+  tags: [$HEAVY_RUNNER_TAG]
   image: rust:1.98.1
   <<: *rust-cache
   before_script:
@@ -212,6 +240,7 @@ build:
 
 test:
   stage: test
+  tags: [$HEAVY_RUNNER_TAG]
   <<: *rust-tools-base-merged
   needs:
     - build
@@ -238,6 +267,7 @@ dashboard-contract:
 
 coverage:
   stage: test
+  tags: [$HEAVY_RUNNER_TAG]
   <<: *rust-tools-base-merged
   needs:
     - build
@@ -294,6 +324,7 @@ deny:
 
 semver-check:
   stage: analysis
+  tags: [$HEAVY_RUNNER_TAG]
   <<: *rust-tools-base
   script:
     - cargo binstall --no-confirm cargo-semver-checks
@@ -320,6 +351,7 @@ semver-check:
 # concurrently; nextest speeds up each test invocation.
 mutation:
   stage: analysis
+  tags: [$HEAVY_RUNNER_TAG]
   <<: *rust-tools-base
   # 6, raised from 3: cargo-mutants splits the mutant list evenly by COUNT,
   # never by cost, so one slice can carry most of the expensive mutants. On
@@ -327,7 +359,9 @@ mutation:
   # at 14,408s against the ceiling below with zero surviving mutants; two
   # shards of the Pressman-coupling MR had already timed out the same way.
   # Halving the slice buys margin on the outlier. Raising the ceiling instead
-  # would only make a stuck shard fail later, and 6h is the runner's own limit.
+  # would only make a stuck shard fail later, and nothing else bounds it: no
+  # runner, shared or self-hosted, sets a maximum timeout (the 6h on
+  # mutation-nightly is that job's own `timeout:`).
   #
   # More shards is not free and 6 is not a floor to keep raising: every shard
   # repeats the unmutated baseline, ~30min here because the integration suites
@@ -495,6 +529,7 @@ mutation-nightly-guard:
 
 mutation-nightly:
   stage: analysis
+  tags: [$HEAVY_RUNNER_TAG]
   <<: *rust-tools-base
   timeout: 6 hours
   # Resized from the first sharded run (pipeline 129672), which measured what
@@ -589,6 +624,20 @@ self-analysis:
   <<: *rust-base-merged
   needs:
     - build
+  # Only main saves .repository-analysis/, whose trends.json main publishes.
+  # Since GitLab 18.4.5 a pipeline started by a Maintainer or Owner uses the
+  # `-protected` cache copies whatever its branch, so every merge request
+  # pipeline the owner starts shares main's copy: they read it and never save
+  # it (analysis_cache_ci_contract). The key gained its `-main` suffix on
+  # 2026-11-26: the old copy held merge-result points, so main's history
+  # restarts under the new key from the first main pipeline after this change.
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      variables:
+        ANALYSIS_CACHE_POLICY: pull-push
+    - when: on_success
+      variables:
+        ANALYSIS_CACHE_POLICY: pull
   cache:
     - key: rust-registry
       policy: pull
@@ -596,7 +645,8 @@ self-analysis:
         - .cargo/registry/cache
         - .cargo/registry/index
         - .cargo/git/db
-    - key: barad-dur-analysis
+    - key: barad-dur-analysis-main
+      policy: $ANALYSIS_CACHE_POLICY
       paths:
         - .repository-analysis/blame_cache.bin
         - .repository-analysis/trends.json
@@ -620,6 +670,7 @@ self-analysis:
 # checkout, so the script selects a directory using the merged manifest hash.
 field-test:
   stage: analysis
+  tags: [$HEAVY_RUNNER_TAG]
   image: rust:1.98.1
   before_script:
     - *checkout-merge-result
