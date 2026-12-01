@@ -54,15 +54,26 @@ variables:
   # new pipelines' heavy jobs to the shared runners too;
   # heavy_runner_routing_ci_contract pins the list.
   HEAVY_RUNNER_TAG: local
+  # The ci-rust image the tool jobs pull from Edouard_Mangel/ci-images (see
+  # .rust-tools-base): the tag that project's scripts/ci-rust-tag.sh prints and
+  # the digest its main pipeline pushed under it (ci-rust-build's log). The jobs
+  # pull by digest: froggit's registry cannot stop a tag from being pushed over.
+  # To bump a tool, edit images/ci-rust/Dockerfile there, push it to main, let
+  # main publish, then set both.
+  CI_RUST_IMAGE_TAG: "5c744565e3eb"
+  CI_RUST_IMAGE_DIGEST: "sha256:0bf87ab115bc1ccbd418eb74981b95d896999f3c5c5f086a4593d2c77f2cd5eb"
 
 # Froggit's shared runners intermittently fail with Docker bridge networking
 # errors ("bridge port not forwarding") — retry infrastructure-level failures
-# automatically instead of failing the pipeline on them.
+# automatically instead of failing the pipeline on them. A runner that cannot
+# reach a registry (a job pulling its image from lab.frogg.it:5050 once failed
+# that way on the k8s shared runner) reports runner_external_dependency_failure.
 default:
   retry:
     max: 2
     when:
       - runner_system_failure
+      - runner_external_dependency_failure
       - stale_schedule
 
 # Code cache — only registry index + git checkouts. The target/ dir is too large
@@ -116,28 +127,36 @@ default:
     - *checkout-merge-result
     - apt-get update -qq && apt-get install -y -qq cmake pkg-config libssl-dev
 
-# Shared base for Rust jobs that use CI tools (nextest, tarpaulin, etc.)
-# cargo-binstall downloads pre-built binaries in seconds — no source compilation,
-# no shared tool cache to manage. Each job installs only what it needs.
+# Shared base for Rust jobs that run a cargo tool (nextest, tarpaulin, cargo-audit,
+# cargo-deny, cargo-semver-checks, cargo-mutants). The tools, the toolchain's
+# components and libgit2's build dependencies are baked, pinned, into the ci-rust
+# image, so these jobs download no tool and no component: they used to fetch
+# cargo-binstall and their tool from GitHub at every start, and from the one IP of
+# the self-hosted runner a burst of shards hit GitHub's rate limit (pipeline
+# 153634). They still fetch crates from crates.io, and cargo-audit and cargo-deny
+# the RustSec advisory database from GitHub.
+#
+# The image comes from Edouard_Mangel/ci-images (images/ci-rust), never from this
+# project's registry: here any Developer, and the job token of any pipeline (so
+# any code an MR pipeline runs, a dependency's build.rs included), can push, and
+# froggit's registry cannot protect a tag, while the protected pipelines that hold
+# the signing, mirror and crates.io secrets run whatever the tag points at.
+# ci-images has no member but its owner, so only the owner can run a pipeline
+# there, and only its main pipeline publishes ci-rust:<tag>: that is the boundary.
+# The pin by digest keeps even a later push of the owner's from changing what runs
+# here. The runner pulls with this project's job token (GitLab logs it into
+# lab.frogg.it:5050 with it), which a public project lets any pipeline here use,
+# whoever started it, unless the instance enforces job-token allowlists.
 .rust-tools-base: &rust-tools-base
-  image: rust:1.98.1
+  image: lab.frogg.it:5050/edouard_mangel/ci-images/ci-rust:$CI_RUST_IMAGE_TAG@$CI_RUST_IMAGE_DIGEST
   <<: *rust-cache
-  before_script:
-    - apt-get update -qq && apt-get install -y -qq cmake pkg-config libssl-dev
-    - curl -L --proto '=https' --tlsv1.2 -sSf
-        "https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-x86_64-unknown-linux-musl.tgz"
-        | tar -xz -C /usr/local/bin
 
 # Same as .rust-tools-base, on the merge result.
 .rust-tools-base-merged: &rust-tools-base-merged
-  image: rust:1.98.1
+  image: lab.frogg.it:5050/edouard_mangel/ci-images/ci-rust:$CI_RUST_IMAGE_TAG@$CI_RUST_IMAGE_DIGEST
   <<: *rust-cache
   before_script:
     - *checkout-merge-result
-    - apt-get update -qq && apt-get install -y -qq cmake pkg-config libssl-dev
-    - curl -L --proto '=https' --tlsv1.2 -sSf
-        "https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-x86_64-unknown-linux-musl.tgz"
-        | tar -xz -C /usr/local/bin
 
 # ── Lint ──────────────────────────────────────
 
@@ -246,7 +265,6 @@ test:
     - build
   timeout: 3 hours
   script:
-    - cargo binstall --no-confirm --locked cargo-nextest
     - cargo nextest run --workspace --profile ci
   artifacts:
     reports:
@@ -273,8 +291,7 @@ coverage:
     - build
   timeout: 3 hours
   script:
-    - cargo binstall --no-confirm cargo-tarpaulin
-    - rustup component add llvm-tools-preview
+    # llvm-tools-preview, which tarpaulin's llvm engine needs, is in the image.
     # tarpaulin's llvm engine applies --timeout to each test BINARY, not to one
     # test. Instrumented, the 1739-test lib binary takes ~550s (554s in the last
     # passing run) and the dogfood binaries snapshot this whole repository, so
@@ -302,7 +319,6 @@ audit:
   stage: analysis
   <<: *rust-tools-base
   script:
-    - cargo binstall --no-confirm cargo-audit
     - cargo audit
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
@@ -314,7 +330,6 @@ deny:
   stage: analysis
   <<: *rust-tools-base
   script:
-    - cargo binstall --no-confirm cargo-deny
     - cargo deny check
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
@@ -327,7 +342,6 @@ semver-check:
   tags: [$HEAVY_RUNNER_TAG]
   <<: *rust-tools-base
   script:
-    - cargo binstall --no-confirm cargo-semver-checks
     - |
       # Diff against the previous git tag (works even before crates.io has the new version).
       # On tag pipelines, exclude the current tag to get the prior release.
@@ -386,7 +400,6 @@ mutation:
         echo "skipping mutation run" > mutants-${CI_NODE_INDEX}.log
         exit 0
       fi
-      cargo binstall --no-confirm --locked cargo-mutants cargo-nextest
       # Capacity, in mutants the six shards can actually test: each repeats the
       # ~30min unmutated baseline inside its own 4h wall, and measured
       # throughput on !145/!146/!149 was 4-11 mutants per shard in 25min-2h.
@@ -566,7 +579,6 @@ mutation-nightly:
           > mutants-${CI_NODE_INDEX}.log
         exit 0
       fi
-    - cargo binstall --no-confirm --locked cargo-mutants cargo-nextest
     - |
       # Tonight's slice, cut CI_NODE_TOTAL ways, addressed as one shard of the
       # whole rotation: slice 3 node 5 of 24 is shard 3*24+4 out of 24*24.
@@ -913,13 +925,14 @@ docker:
   # This masks an unhealthy runner rather than fixing one. Repeated retries
   # in the job log are the signal to look at the runner, not to raise `max`.
   # A job-level `retry:` REPLACES `default:retry` rather than merging with
-  # it, so the default's two reasons must be repeated here or this job
-  # would lose them.
+  # it, so the default's reasons must be repeated here or this job would
+  # lose them.
   retry:
     max: 2
     when:
       - script_failure
       - runner_system_failure
+      - runner_external_dependency_failure
       - stale_schedule
 
 trivy-scan:
