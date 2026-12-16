@@ -1,23 +1,60 @@
 //! Collection cost must grow roughly linearly with file size. Each test times the
 //! same generated shape at `n` and `4 * n`: linear work scales about 4x (measured
 //! up to 4.4x with parsing overhead), a quadratic pass 16x and a cubic one 64x.
-//! The ratio uses the fastest of three runs per size, so a noisy neighbour cannot
-//! fake either outcome.
+//! The ratio uses the fastest of three runs per size, and each run is costed in
+//! CPU time of the calling thread, not wall-clock time: on a saturated machine
+//! (several mutation shards at once on one runner) the scheduler can park a
+//! 30ms measurement for hundreds of milliseconds, which the wall clock counted
+//! as work and turned into ratios above the limit (nightly 159010, shard 5:
+//! ratio 13.4). `analyse_file` is single-threaded, so the thread's clock sees
+//! all of its work.
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use cpu_time::ThreadTime;
 
 const REPEATS: usize = 3;
 const MAX_RATIO: f64 = 8.0;
 
+fn cost_of(work: impl FnOnce()) -> Duration {
+    let started = ThreadTime::now();
+    work();
+    started.elapsed()
+}
+
 fn fastest(path: &str, source: &str) -> Duration {
     (0..REPEATS)
         .map(|_| {
-            let started = Instant::now();
-            std::hint::black_box(super::analyse_file(Path::new(path), source));
-            started.elapsed()
+            cost_of(|| {
+                std::hint::black_box(super::analyse_file(Path::new(path), source));
+            })
         })
         .min()
         .unwrap()
+}
+
+#[test]
+fn the_cost_ignores_time_spent_off_the_cpu() {
+    let waited = cost_of(|| std::thread::sleep(Duration::from_millis(200)));
+    assert!(
+        waited < Duration::from_millis(50),
+        "a 200ms sleep cost {waited:?}"
+    );
+}
+
+#[test]
+fn the_cost_counts_work_done_on_the_cpu() {
+    let worked = cost_of(|| {
+        let mut sum = 0u64;
+        for i in 0..20_000_000u64 {
+            sum = std::hint::black_box(sum.wrapping_add(i));
+        }
+        std::hint::black_box(sum);
+    });
+    assert!(
+        worked > Duration::from_millis(1),
+        "20M additions cost {worked:?}"
+    );
 }
 
 fn assert_scales_linearly(path: &str, n: usize, generate: impl Fn(usize) -> String) {

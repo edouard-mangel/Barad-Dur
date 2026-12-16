@@ -62,5 +62,6 @@ required-features = ["export-types"]
 
 [dev-dependencies]
 assert_cmd = "2.2.2"
+cpu-time = "1.0.0"
 predicates = "3.1.4"
 serde_json = "1.0.151"
