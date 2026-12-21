@@ -41,6 +41,10 @@ variables:
   CARGO_HOME: ${CI_PROJECT_DIR}/.cargo
   SECRET_DETECTION_ENABLED: 'true'
   GIT_DEPTH: "0"
+  # The runner fetches the sources up to three times: froggit answered a fetch
+  # with HTTP 502 after 300 s and failed fmt-check, and with it the nightly of
+  # 2026-12-15. The `default:` retry does not cover it (a script_failure).
+  GET_SOURCES_ATTEMPTS: "3"
   # Nights in one full pass of the nightly mutation sweep. Tonight's slice is
   # (day-of-year - 1) % NIGHTLY_SLICES, cut `parallel:` ways. Raise it if
   # shards start timing out, lower it to finish a pass sooner; see the sizing
@@ -208,7 +212,10 @@ build-presentation:
     - corepack enable && corepack prepare pnpm@10.33.2 --activate
   script:
     - cd docs/presentation/slidev
-    - pnpm install --frozen-lockfile
+    # The install downloads Playwright's Chromium and FFmpeg from Microsoft's
+    # CDN; a connection reset there failed the nightlies of 2026-12-13 and
+    # 2026-12-14. Only this step is retried, so a broken build still fails once.
+    - sh "$CI_PROJECT_DIR/scripts/ci-retry.sh" 3 20 pnpm install --frozen-lockfile
     - pnpm build
   artifacts:
     paths:
