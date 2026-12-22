@@ -15,8 +15,8 @@ categories = ["command-line-utilities", "development-tools"]
 [dependencies]
 git2 = "0.21.0"
 clap = { version = "4.6.6", features = ["derive"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 # bincode 3.0.0 contains only compile_error!; 2.0.1 is the latest usable release.
 bincode = { version = "2.0.1", features = ["serde"] }
 chrono = { version = "0.4.45", features = ["serde"] }
@@ -28,7 +28,7 @@ glob-match = "0.2.1"
 ignore = "0.4.33"
 # Preserve the 0.12 native TLS backend and defaults; 0.13 defaults to rustls.
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "native-tls-no-alpn", "charset", "http2", "system-proxy"] }
-url = "2.5.8"
+url = "2.5.9"
 tempfile = "3.27.0"
 toml = "1.1.6"
 tree-sitter = "0.27.0"
@@ -64,4 +64,4 @@ required-features = ["export-types"]
 assert_cmd = "2.2.2"
 cpu-time = "1.0.0"
 predicates = "3.1.4"
-serde_json = "1.0.151"
+serde_json = "1.0.157"
