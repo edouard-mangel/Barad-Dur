@@ -171,7 +171,7 @@ lang = "TypeScript"
     fn the_committed_manifest_parses_and_pins_every_repo() {
         let src = include_str!("../../field-test/corpus.toml");
         let entries = parse_corpus(src).expect("committed manifest parses");
-        assert_eq!(entries.len(), 11);
+        assert_eq!(entries.len(), 10);
         assert!(
             entries.iter().all(|e| e.pin.len() >= 7),
             "every corpus entry must carry a pin"
