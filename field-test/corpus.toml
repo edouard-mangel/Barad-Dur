@@ -73,12 +73,6 @@ pin  = "2260b980"
 lang = "TypeScript"
 
 [[repo]]
-name = "kairis-crm"
-path = "kairis-crm"
-pin  = "663493ef"
-lang = "TypeScript"
-
-[[repo]]
 name = "mautic"
 path = "mautic"
 pin  = "181701cd"

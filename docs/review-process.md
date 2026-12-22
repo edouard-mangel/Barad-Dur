@@ -54,7 +54,7 @@ should be four, because a partial automated result reads as complete.
 
 **Runs at:** final review, every merge.
 
-Three modes against 11 pinned real repositories in `field-test/corpus.toml`
+Three modes against 10 pinned real repositories in `field-test/corpus.toml`
 (`field-test/baselines/<name>.surface.json` holds each repo's committed
 decision surface). All three are driven by `make field-test` (regression +
 determinism) and `make field-audit` (the True/Safe/Actionable worksheet).
@@ -118,14 +118,15 @@ become tickets. Completed worksheets are committed under
 
 ### What the harness costs and produced, measured
 
-One `make field-test` invocation runs two passes over all 11 repos. First
-measured run: **5:51**. Second run: **5:47**. Budget roughly six minutes,
-not the ~3 minutes a single pass would suggest.
+One `make field-test` invocation runs two passes over every repository.
+Measured when the corpus held 11 repositories. First run: **5:51**. Second
+run: **5:47**. Budget roughly six minutes, not the ~3 minutes a single pass
+would suggest.
 
 On the first real sweep it reported **zero nondeterminism across 44
 analysis passes** — the surfaces were reproducible run-to-run.
 
-Baselines are committed and total about **76 KB** for the 11 repos.
+Baselines are committed and totalled about **76 KB** for those 11 repos.
 `field-test/archive/` holds the full normalized reports; it is **gitignored**
 and regenerated per run — not committed.
 
