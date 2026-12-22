@@ -96,6 +96,10 @@ Rust cfg expressions are not inferred; test-like names alone remain eligible.
   a tuned `[thresholds.health]` no longer explains its findings with a rule it
   did not use.
 
+### Security
+- **Dependencies with published advisories are updated**, among them the
+  zlib that `libz-sys` vendors (RUSTSEC-2026-0544). `cargo audit`: 11 to 0.
+
 ## [0.22.0] - 2026-08-29
 
 ### Added

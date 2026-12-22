@@ -17,6 +17,13 @@ allow = [
     "Unicode-3.0",
     "GPL-3.0-only",
 ]
+exceptions = [
+    # Zlib (OSI-approved, GPL-compatible). serde_json >= 1.0.157 pulls foldhash
+    # in through its `preserve_order` feature, which only tree-sitter's build
+    # script enables: it is compiled for that build script, never linked into
+    # the barad-dur binary. Scoped to this crate rather than allowing Zlib.
+    { allow = ["Zlib"], crate = "foldhash" },
+]
 
 [bans]
 multiple-versions = "warn"
